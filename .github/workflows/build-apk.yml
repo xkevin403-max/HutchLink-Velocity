@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,13 +23,15 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      - name: Extract project
+      - name: Extract project ZIP
         shell: bash
         run: |
           python3 - <<'PY'
@@ -36,8 +39,9 @@ jobs:
           from zipfile import ZipFile
 
           archive = Path("HutchLinkVelocity-Source.zip")
-          if not archive.exists():
-              raise SystemExit("Source ZIP not found.")
+
+          if not archive.is_file():
+              raise SystemExit("ERROR: Source ZIP not found.")
 
           destination = Path("_source").resolve()
           destination.mkdir(exist_ok=True)
@@ -53,16 +57,17 @@ jobs:
               list(destination.rglob("settings.gradle")) +
               list(destination.rglob("settings.gradle.kts"))
           )
+
           if not candidates:
-              raise SystemExit("Gradle project not found in ZIP.")
+              raise SystemExit("ERROR: Gradle project not found.")
 
           project = min(
               (p.parent for p in candidates),
               key=lambda p: len(p.parts)
           )
-          with open(Path.cwd() / "project-path.txt", "w") as f:
-              f.write(str(project))
-          print("Found project:", project)
+
+          Path("project-path.txt").write_text(str(project))
+          print("Android project found:", project)
           PY
 
       - name: Build debug APK
@@ -71,8 +76,8 @@ jobs:
           PROJECT_DIR="$(cat project-path.txt)"
           cd "$PROJECT_DIR"
 
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
+          if [ -f gradlew ]; then
+            chmod +x gradlew
             ./gradlew --no-daemon assembleDebug
           else
             gradle --no-daemon assembleDebug
